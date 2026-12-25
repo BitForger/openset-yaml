@@ -269,9 +269,11 @@ A reader has its own exercise list. For each exercise, try these in order:
    app's list with a table.
 3. A name that equals one in the app's list, ignoring case and accents. The name comes from the
    exercise or from `x_exercises`.
-4. Otherwise, make a new custom exercise. Use the best name there is. Make its ID `custom.` followed
-   by a UUID derived from a SHA-256 of the lowercased ID or name, so that the same exercise gets the
-   same ID next time. Work out what it records from its dimensions.
+4. An ID from the library the app's own list comes from (`library.id` names it) that the app doesn't
+   know yet. Keep the ID and the name, because a newer version of the app may know it.
+5. Otherwise, make a new custom exercise. Use the best name there is. Make its ID `custom.` followed
+   by a UUID derived from a SHA-256 of the lowercased name (the ID, if there is no name), so that the
+   same exercise gets the same ID next time. Work out what it records from its dimensions.
 
 An entry in `x_exercises` MUST NOT replace one of the app's built-in exercises.
 
