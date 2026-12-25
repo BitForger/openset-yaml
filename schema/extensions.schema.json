@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/BitForger/openset-yaml/schema/extensions.schema.json",
+  "title": "openset-yaml extension fields, guide 1.0",
+  "description": "Checks x_extensions, x_exercises and x_set_type. It does not check the rest of an OpenSet document.",
+  "type": "object",
+  "properties": {
+    "x_extensions": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "x_exercises": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": { "$ref": "#/$defs/exercise" }
+    },
+    "blocks": { "$ref": "#/$defs/blocks" },
+    "phases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "workouts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "blocks": { "$ref": "#/$defs/blocks" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "muscle": {
+      "enum": [
+        "abdominals", "abductors", "adductors", "biceps", "calves", "chest", "forearms", "glutes",
+        "hamstrings", "lats", "lower back", "middle back", "neck", "quadriceps", "shoulders",
+        "traps", "triceps"
+      ]
+    },
+    "exercise": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "instructions": { "type": "string", "maxLength": 4000 },
+        "primary_muscles": { "type": "array", "items": { "$ref": "#/$defs/muscle" }, "uniqueItems": true },
+        "secondary_muscles": { "type": "array", "items": { "$ref": "#/$defs/muscle" }, "uniqueItems": true },
+        "equipment": {
+          "enum": [
+            "barbell", "dumbbell", "machine", "cable", "kettlebells", "e-z curl bar", "body only",
+            "bands", "medicine ball", "exercise ball", "foam roll", "other"
+          ]
+        },
+        "tracking": { "enum": ["weightAndReps", "bodyweightReps", "duration", "distanceAndDuration"] }
+      }
+    },
+    "setType": {
+      "type": "object",
+      "required": ["type", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "fixed" },
+        "value": { "enum": ["warm_up", "drop", "failure"] }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "exercises": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sets": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": { "x_set_type": { "$ref": "#/$defs/setType" } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

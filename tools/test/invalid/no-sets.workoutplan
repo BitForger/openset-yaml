@@ -1,0 +1,12 @@
+openset_version: "1.4"
+type: program
+name: Test
+phases:
+  - name: Test
+    workouts:
+      - name: Day
+        blocks:
+          - series:
+              - execution_mode: SEQUENTIAL
+                exercises:
+                  - exercise_id: Pushups

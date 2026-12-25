@@ -1,0 +1,19 @@
+{
+  "name": "openset-yaml-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Check OpenSet workout plans written as YAML and convert them to JSON",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test",
+    "validate": "node validate.mjs ../examples/*.workoutplan"
+  },
+  "dependencies": {
+    "@diby/openset-validator": "1.4.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "yaml": "2.9.1"
+  }
+}
