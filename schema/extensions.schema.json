@@ -53,7 +53,7 @@
         "secondary_muscles": { "type": "array", "items": { "$ref": "#/$defs/muscle" }, "uniqueItems": true },
         "equipment": {
           "enum": [
-            "barbell", "dumbbell", "machine", "cable", "kettlebells", "e-z curl bar", "body only",
+            "barbell", "dumbbell", "machine", "plate-loaded machine", "cable", "kettlebells", "e-z curl bar", "body only",
             "bands", "medicine ball", "exercise ball", "foam roll", "other"
           ]
         },

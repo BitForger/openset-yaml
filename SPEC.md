@@ -225,11 +225,12 @@ x_exercises:
 | --- | --- |
 | `instructions` | text, left out if empty |
 | `primary_muscles`, `secondary_muscles` | `abdominals`, `abductors`, `adductors`, `biceps`, `calves`, `chest`, `forearms`, `glutes`, `hamstrings`, `lats`, `lower back`, `middle back`, `neck`, `quadriceps`, `shoulders`, `traps`, `triceps` |
-| `equipment` | `barbell`, `dumbbell`, `machine`, `cable`, `kettlebells`, `e-z curl bar`, `body only`, `bands`, `medicine ball`, `exercise ball`, `foam roll`, `other` |
+| `equipment` | `barbell`, `dumbbell`, `machine`, `plate-loaded machine`, `cable`, `kettlebells`, `e-z curl bar`, `body only`, `bands`, `medicine ball`, `exercise ball`, `foam roll`, `other` |
 | `tracking` | what a set records: `weightAndReps`, `bodyweightReps` (reps, weight optional), `duration`, `distanceAndDuration` |
 
 The muscle and equipment words are those of
-[free-exercise-db](https://github.com/yuhonas/free-exercise-db).
+[free-exercise-db](https://github.com/yuhonas/free-exercise-db), plus `plate-loaded machine` for a
+machine that takes weight plates.
 
 ### `x_set_type`
 
@@ -285,6 +286,9 @@ A writer MUST NOT put these in a file, including in its own app fields:
 - exercises the sender avoids, or their settings
 - dates
 - names, accounts, devices or anything else about the sender
+
+A file may say what the plan is made for, such as its goal, its level, the time it takes and the
+equipment it needs. That describes the plan, not the sender.
 
 Notes and the instructions of custom exercises are text the sender typed. An app SHOULD tell the
 sender that they are part of the file.
