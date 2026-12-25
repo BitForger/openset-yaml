@@ -16,5 +16,12 @@ if (errors.length) {
   process.exit(1);
 }
 const json = `${JSON.stringify(data, null, 2)}\n`;
-if (output) writeFileSync(output, json, { flag: 'wx' });
-else process.stdout.write(json);
+if (!output) process.stdout.write(json);
+else {
+  try {
+    writeFileSync(output, json, { flag: 'wx' });
+  } catch (error) {
+    console.error(error.code === 'EEXIST' ? `${output} already exists. It was not changed.` : error.message);
+    process.exit(1);
+  }
+}

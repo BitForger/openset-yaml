@@ -6,15 +6,26 @@ import { Lexer, Parser, LineCounter, parseAllDocuments, visit, isAlias, isScalar
 
 export const MAX_BYTES = 1_000_000;
 export const MAX_DEPTH = 32;
+// A broken file can have a mistake on every line. The first ones are enough.
+const MAX_REPORTED = 100;
 
 const readJSON = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
 const openset = readJSON('./vendor/openset.schema.json');
+const extensions = readJSON('../schema/extensions.schema.json');
 
-const ajv = new Ajv2020({ strict: false, allErrors: true });
-addFormats(ajv);
-ajv.addSchema(openset);
-const checkProgram = ajv.getSchema(`${openset.$id}#/$defs/ProgramDocument`);
-const checkExtensions = ajv.compile(readJSON('../schema/extensions.schema.json'));
+// Collecting every mistake takes minutes on a huge broken file, so a big one is stopped at its first.
+function schemas(allErrors) {
+  const ajv = new Ajv2020({ strict: false, allErrors });
+  addFormats(ajv);
+  ajv.addSchema(openset);
+  return {
+    program: ajv.getSchema(`${openset.$id}#/$defs/ProgramDocument`),
+    extensions: ajv.compile(extensions),
+  };
+}
+const thorough = schemas(true);
+const quick = schemas(false);
+const BIG = 200_000;
 
 const problem = (message, line, column, code) => ({ message, line, column, code });
 const tooDeep = `Nested too deeply: at most ${MAX_DEPTH} levels are allowed.`;
@@ -45,7 +56,7 @@ export function parse(text) {
   if (early) return { errors: [problem(early)] };
 
   const lines = new LineCounter();
-  const documents = parseAllDocuments(text, { lineCounter: lines, version: '1.2', prettyErrors: false });
+  const documents = parseAllDocuments(text, { lineCounter: lines, version: '1.2', prettyErrors: false, uniqueKeys: false });
   const at = (offset) => lines.linePos(offset);
   const failure = (message, offset) => problem(message, at(offset).line, at(offset).col);
 
@@ -56,7 +67,7 @@ export function parse(text) {
 
   const [doc] = documents;
   const errors = [...doc.errors, ...doc.warnings].map((e) => failure(`YAML: ${e.message}`, e.pos[0]));
-  if (errors.length) return { errors };
+  if (errors.length) return { errors: errors.slice(0, MAX_REPORTED) };
 
   visit(doc, {
     Node(_, node) {
@@ -70,13 +81,21 @@ export function parse(text) {
         }
       }
     },
+    // The library's own check for repeated keys takes minutes on a hostile file.
+    Map(_, map) {
+      const seen = new Set();
+      for (const { key } of map.items) {
+        if (seen.has(key?.value)) errors.push(failure('YAML: Map keys must be unique', key.range[0]));
+        seen.add(key?.value);
+      }
+    },
     Pair(_, pair) {
       if (!isScalar(pair.key) || typeof pair.key.value !== 'string') {
         errors.push(failure('Every key must be plain text.', pair.key?.range?.[0] ?? 0));
       }
     },
   });
-  if (errors.length) return { errors };
+  if (errors.length) return { errors: errors.slice(0, MAX_REPORTED) };
 
   return { data: doc.toJS(), doc, lines };
 }
@@ -117,12 +136,13 @@ function schemaProblems(errors, rewrite) {
     const text = `${show(path) || 'document'} ${message}`;
     if (!seen.has(text)) out.push({ path, text });
     seen.add(text);
+    if (out.length === MAX_REPORTED) break;
   }
   return out;
 }
 
 /** OpenSet's schema rejects every standalone workout (see SPEC.md), so one is checked inside a program. */
-function officialSchema(data) {
+function officialSchema(checkProgram, data) {
   if (data.type !== 'workout') {
     checkProgram(data);
     return schemaProblems(checkProgram.errors ?? [], (path) => path);
@@ -152,39 +172,71 @@ function walk(data) {
       });
     });
   }
-  return { blocks, exercises };
+  return { workouts, blocks, exercises };
 }
+
+const isExtension = (key) => /^(x_|app_|[a-z]+_[a-z]+_)/.test(key) && key !== 'x_extensions';
 
 /** Writer rules of the guide that a schema can't express. */
 function guideAdvice(data) {
-  const declared = new Set(list(data.x_extensions));
-  const listed = new Set();
   const errors = [];
   const warnings = [];
+  const listed = new Set();
   list(data.x_exercises).forEach((entry, i) => {
-    if (listed.has(entry?.id)) errors.push({ path: ['x_exercises', i], text: `x_exercises lists "${entry.id}" twice` });
-    listed.add(entry?.id);
+    if (typeof entry?.id !== 'string') return;
+    if (listed.has(entry.id)) errors.push({ path: ['x_exercises', i], text: `x_exercises lists "${entry.id}" twice` });
+    listed.add(entry.id);
   });
 
-  const { exercises } = walk(data);
-  let setTypePath = null;
+  const used = new Map();
+  const leftOut = (value, key, path) => {
+    if (value?.[key] !== undefined) {
+      warnings.push({ path: [...path, key], text: `"${key}" does not belong in a plan file (see Privacy in SPEC.md)` });
+    }
+  };
+  const note = (value, path) => {
+    if (!isMap(value)) return;
+    for (const key of Object.keys(value).filter(isExtension)) {
+      if (!used.has(key)) used.set(key, [...path, key]);
+    }
+  };
+
+  note(data, []);
+  const { exercises, workouts } = walk(data);
+  for (const { workout, path } of workouts) {
+    note(workout, path);
+    leftOut(workout, 'date', path);
+    leftOut(workout?.metadata, 'author', [...path, 'metadata']);
+  }
+  leftOut(data.metadata, 'author', ['metadata']);
+
+  const unlisted = new Set();
   for (const { exercise, path } of exercises) {
     const id = exercise?.exercise_id;
-    if (typeof id === 'string' && id.startsWith('custom.') && !listed.has(id)) {
-      warnings.push({ path, text: `"${id}" is a custom exercise but x_exercises does not describe it` });
+    if (typeof id === 'string' && !listed.has(id) && !unlisted.has(id)) {
+      unlisted.add(id);
+      warnings.push({ path, text: `"${id}" is not listed in x_exercises` });
     }
     list(exercise?.sets).forEach((set, i) => {
-      if (set?.x_set_type !== undefined) setTypePath ??= [...path, 'sets', i];
+      const setPath = [...path, 'sets', i];
+      note(set, setPath);
+      leftOut(set, 'load', setPath);
+      for (const target of ['reps', 'duration', 'distance']) {
+        if (['value', 'min', 'max'].some((key) => set?.[target]?.[key] < 0)) {
+          errors.push({ path: [...setPath, target], text: `${target} must not be negative` });
+        }
+      }
     });
   }
-  const used = [
-    ...Object.keys(data).filter((key) => /^(x_|app_)/.test(key) && key !== 'x_extensions').map((key) => [key, [key]]),
-    ...(setTypePath ? [['x_set_type', setTypePath]] : []),
-  ];
+
+  const declared = new Set(list(data.x_extensions));
   for (const [name, path] of used) {
     if (!declared.has(name)) warnings.push({ path, text: `"${name}" is used but not listed in x_extensions` });
   }
-  return { errors, warnings };
+  for (const name of declared) {
+    if (!used.has(name)) warnings.push({ path: ['x_extensions'], text: `"${name}" is listed in x_extensions but not used` });
+  }
+  return { errors: errors.slice(0, MAX_REPORTED), warnings: warnings.slice(0, MAX_REPORTED) };
 }
 
 /** Checks the text of a file. It is fine to use when `errors` is empty. */
@@ -202,9 +254,10 @@ export function check(text) {
     return { errors: [locate('type must be "program" or "workout".', ['type'])], warnings: [] };
   }
 
-  const errors = officialSchema(data).map((p) => locate(`OpenSet schema: ${p.text}`, p.path));
-  checkExtensions(data);
-  errors.push(...schemaProblems(checkExtensions.errors ?? [], (path) => path)
+  const rules = text.length > BIG ? quick : thorough;
+  const errors = officialSchema(rules.program, data).map((p) => locate(`OpenSet schema: ${p.text}`, p.path));
+  rules.extensions(data);
+  errors.push(...schemaProblems(rules.extensions.errors ?? [], (path) => path)
     .map((p) => locate(`Guide schema: ${p.text}`, p.path)));
   const advice = guideAdvice(data);
   errors.push(...advice.errors.map((p) => locate(p.text, p.path)));
@@ -218,8 +271,8 @@ export function check(text) {
   };
   try {
     const result = validate(data);
-    errors.push(...result.errors.map((e) => locate(`${e.code}: ${e.message}`, real(e.path), e.code)));
-    warnings.push(...result.warnings.map((w) => locate(w.message, real(w.path), w.code)));
+    errors.push(...result.errors.slice(0, MAX_REPORTED).map((e) => locate(`${e.code}: ${e.message}`, real(e.path), e.code)));
+    warnings.push(...result.warnings.slice(0, MAX_REPORTED).map((w) => locate(w.message, real(w.path), w.code)));
   } catch (error) {
     // It expects the right shapes. The schema errors above already say what is wrong.
     if (errors.length === 0) errors.push(problem(`The OpenSet validator failed: ${error.message}`));

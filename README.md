@@ -71,7 +71,9 @@ Two warnings are normal: `W006` (no date) and `W009` (extension field). See
 [SPEC.md](SPEC.md#warnings-you-will-see).
 
 The checker does not apply the [limits on counts and text lengths](SPEC.md#limits-for-readers) that
-an app may apply. It does check the file size and the nesting depth.
+an app may apply. It does check the file size and the nesting depth. It shows at most 100 problems of
+each kind. It warns about weights, dates and authors, but it cannot tell whether your notes say
+something private.
 
 ## Convert to JSON
 

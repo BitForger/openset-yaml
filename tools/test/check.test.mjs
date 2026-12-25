@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -97,4 +97,34 @@ test('converts an example to JSON with the same content', () => {
   const file = join(examples, 'strong-start.workoutplan');
   const json = execFileSync(process.execPath, [folder('../to-json.mjs'), file], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(json), checkFile(file).data);
+});
+
+const plan = readFileSync(join(examples, 'minimal.workoutplan'), 'utf8');
+
+test('survives a file full of mistakes, quickly', { timeout: 30_000 }, () => {
+  const header = 'openset_version: "1.4"\ntype: program\nname: x\n';
+  assert.ok(check(`${header}phases: [${'1,'.repeat(150_000)}1]\n`).errors.length > 0);
+  const keys = Array.from({ length: 80_000 }, (_, i) => `k${i}: 1\n`).join('');
+  assert.ok(check(`${header}${keys}`).errors.length > 0);
+  assert.ok(check(`${plan}x_exercises: [null, null]\n`).errors.length > 0);
+});
+
+test('refuses empty entries and negative numbers', () => {
+  const empty = plan.slice(0, plan.indexOf('x_exercises:\n  - id')) + 'x_exercises: [null, null]\n';
+  assert.match(check(empty).errors[0].message, /must be object/);
+  assert.match(check(plan.replace('value: 10', 'value: -5')).errors[0].message, /must not be negative/);
+});
+
+test('warns about what a writer should not do', () => {
+  const messages = (text) => check(text).warnings.map((w) => w.message).join('\n');
+  const changed = plan
+    .replace('name: Full Body', 'name: Full Body\n        date: "2026-01-01"')
+    .replace('                      - dimensions:', '                      - app_x:\n                          type: any\n                        dimensions:');
+  assert.match(messages(changed), /"date" does not belong/);
+  assert.match(messages(changed), /"app_x" is used but not listed/);
+  assert.match(messages(`${plan.slice(0, plan.indexOf('x_exercises:\n  - id'))}`), /"Bodyweight_Squat" is not listed/);
+});
+
+test('allows app fields in x_exercises', () => {
+  assert.deepEqual(check(plan.replace('name: Bodyweight Squat', 'name: Bodyweight Squat\n    app_x: 1')).errors, []);
 });
